@@ -273,6 +273,31 @@ def repin(st, by_file):
             print(f"    {RED}{state:<9}{RST} {pid}")
         return 1
 
+    # Help drift across the pin (DEF-Q-008, audit-20261203T015113Z). install_guard's
+    # help-drift check compares upstream's help at the PIN against HEAD; once the pin
+    # moves to HEAD that comparison is empty and the check goes quiet. So a repin is
+    # the last moment an unreconciled upstream help edit can still be seen: refuse
+    # while any overridden help file would revert one.
+    sys.path.insert(0, os.path.join(os.path.dirname(HERE), "tools"))
+    try:
+        import install_guard
+        _, _, reverts = install_guard.help_drift(
+            FA_DIR, os.path.join(os.path.dirname(HERE), "dist", "help"), st["pinned"])
+    except Exception as e:  # import failure, install_guard.Skip, or a missing dist/help
+        # A repin is the LAST moment the drift is visible, so a check that cannot run is a
+        # refusal, never a skip (found 2026-12-03: a fresh clone with no dist/help raised
+        # FileNotFoundError here and the repin went through unchecked).
+        print(f"\n{RED}REPIN REFUSED{RST}: the help-drift check could not run ({type(e).__name__}: {e}). "
+              f"Build help first (`python3 tools/build.py`, which writes dist/help), then repin.")
+        return 1
+    if reverts:
+        print(f"\n{RED}REPIN REFUSED{RST}: {len(reverts)} upstream help edit(s) since the pin "
+              f"that dist/help would revert. Fold them into help-source/ (help-docs-lead), "
+              f"rebuild help, then repin:")
+        for name in reverts:
+            print(f"    {RED}REVERTS{RST}   lib/help/{name}")
+        return 1
+
     today = datetime.date.today().isoformat()
     cdate = git("log", "-1", "--format=%cs") or today
     pin["commit"] = head

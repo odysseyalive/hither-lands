@@ -225,8 +225,23 @@ cp -r "$DIST" "$TILES_DIR/$DIRNAME"
 # In-game documentation: the guide topics plus the tile-plate index that the
 # help-tile patches read. Built into dist/help by tools/build.py, which resolves
 # {tile:...} markers -- never install help-source/ directly.
+#
+# The copy overwrites the upstream help files we carry our own version of, so
+# it would silently revert any upstream edit our copy lacks (DEF-Q-008). Check
+# first and warn by name rather than stop: an installing user cannot fix
+# help-source/, and the tiles and patches do not depend on it. selftest.py runs
+# the same check as a hard failure, the gate where a developer can fix it.
 HELP_SRC="$HERE/dist/help"
+HELP_DRIFT=0
+help_drift_reminder() {
+    if [ "$HELP_DRIFT" -eq 3 ]; then
+        echo
+        echo "  WARNING: this install reverted upstream edits to FAangband help files --"
+        echo "  see the step-3 warning above for which help-source/ files to reconcile."
+    fi
+}
 if [ -d "$HELP_SRC" ]; then
+  python3 "$HERE/tools/install_guard.py" help-drift "$FA_DIR" "$HELP_SRC" || HELP_DRIFT=$?
   cp "$HELP_SRC"/*.txt "$HELP_SRC"/help-tiles.idx "$FA_DIR/lib/help/"
   HELP_MK="$FA_DIR/lib/help/Makefile"
   for f in "$HELP_SRC"/*.txt "$HELP_SRC"/help-tiles.idx; do
@@ -330,6 +345,7 @@ if [ ! -f "$EXTRA_MK" ] && [ ! -f "$CFG_LOG" ]; then
 
       Re-run this script afterwards and it will do the build for you.
 EOF
+    help_drift_reminder
     exit 0
 fi
 
@@ -394,6 +410,13 @@ else
     echo "      Build mode: install into $PREFIX -- running: make -C \"$FA_DIR\" install"
     echo
     run_make install
+    # `make install` only ever adds: a file an older build deployed and this
+    # build no longer emits (the per-gender xtra-fai-*.prf) would stay in the
+    # prefix forever. The directory is ours and wholly generated, so drop every
+    # file its DATA list does not name.
+    python3 "$HERE/tools/install_guard.py" prune-deployed \
+        "${DATADIR%/}/tiles/$DIRNAME" "$TILES_DIR/$DIRNAME/Makefile" ||
+        echo "      (stale-file cleanup skipped, as above -- the install itself succeeded)"
     RUN_CMD="faangband -msdl2"
     NOTE="Tiles and gamedata are deployed to $DATADIR, the binary to $BINDIR/.
   If '$BINDIR' is not on your PATH, run \"$BINDIR/faangband\" -msdl2 instead."
@@ -411,3 +434,4 @@ Done. Run the game with:
   use the SDL2 window's own menu bar -- Menu > FAangband > Tiles > Set > Hither
   Lands. They never render in the curses frontend (-mgcu).
 EOF
+help_drift_reminder

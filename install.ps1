@@ -256,8 +256,27 @@ Copy-Item -Recurse -Force $Dist $target
 # In-game documentation: the guide topics plus the tile-plate index that the
 # help-tile patches read. Built into dist\help by tools/build.py, which resolves
 # {tile:...} markers -- never install help-source\ directly.
+#
+# The copy overwrites the upstream help files we carry our own version of, so
+# it would silently revert any upstream edit our copy lacks (DEF-Q-008). Check
+# first and warn by name rather than stop: an installing user cannot fix
+# help-source\, and the tiles and patches do not depend on it. selftest.py runs
+# the same check as a hard failure, the gate where a developer can fix it.
 $HelpSrc = Join-Path $Here 'dist\help'
+$helpDrift = 0
+function Write-HelpDriftReminder {
+    if ($script:helpDrift -eq 3) {
+        Write-Host ''
+        Write-Host '  WARNING: this install reverted upstream edits to FAangband help files --'
+        Write-Host '  see the step-3 warning above for which help-source\ files to reconcile.'
+    }
+}
 if (Test-Path $HelpSrc) {
+    # Called directly, not through Invoke-Python: exit 3 (an edit reverted) and
+    # exit 2 (check skipped) are warnings here, not failures.
+    $guardArgs = @($script:Py.Pre) + @("$Here\tools\install_guard.py", 'help-drift', $FaDir, $HelpSrc)
+    & $script:Py.Exe @guardArgs
+    $helpDrift = $LASTEXITCODE
     $helpDst = Join-Path $FaDir 'lib\help'
     $helpFiles = @(Get-ChildItem -Path $HelpSrc -File | Where-Object { $_.Extension -eq '.txt' -or $_.Name -eq 'help-tiles.idx' })
     foreach ($f in $helpFiles) { Copy-Item -Force $f.FullName $helpDst }
@@ -389,6 +408,7 @@ if (-not (Test-Path $extraMk) -and -not (Test-Path $cfgLog)) {
       (A Visual Studio build uses src\win\vs2019 instead and is not driven from
       here -- rebuild it in the IDE after this script has patched the sources.)
 "@
+    Write-HelpDriftReminder
     exit 0
 }
 
@@ -476,6 +496,18 @@ The tiles are NOT deployed yet -- '$prefix' needs root. Finish with:
 } else {
     Write-Detail "Build mode: install into $prefix."
     Invoke-Make @('install')
+    # `make install` only ever adds: a file an older build deployed and this
+    # build no longer emits (the per-gender xtra-fai-*.prf) would stay in the
+    # prefix forever. The directory is ours and wholly generated, so drop every
+    # file its DATA list does not name.
+    # Called directly, not through Invoke-Python: a refused cleanup must not
+    # turn a successful install into a failed one.
+    if ($script:BuiltOk) {
+        $guardArgs = @($script:Py.Pre) + @("$Here\tools\install_guard.py", 'prune-deployed',
+            ($dataDir.TrimEnd('/', '\') + "/tiles/$DirName"), (Join-Path $TilesDir "$DirName\Makefile"))
+        & $script:Py.Exe @guardArgs
+        if ($LASTEXITCODE -ne 0) { Write-Detail '(stale-file cleanup skipped, as above -- the install itself succeeded)' }
+    }
     $runCmd = "faangband$exeSuffix$frontend"
     $note = @"
 Tiles and gamedata are deployed to $dataDir, the binary to $bindir/.
@@ -496,3 +528,4 @@ Done. Run the game with:
   Lands. They never render in the curses frontend (-mgcu).
 "@
 }
+Write-HelpDriftReminder

@@ -16,8 +16,8 @@ So, above convenience and above speed:
 
 ## Why this project needs it stated
 
-Hither Lands is not an application. It is ~1,400 tiles plus 110 anchor-based patches spliced
-into 28 files of somebody else's actively-developed roguelike (all C source but two, which
+Hither Lands is not an application. It is ~1,400 tiles plus 117 anchor-based patches spliced
+into 29 files of somebody else's actively-developed roguelike (all C source but two, which
 patch `lib/gamedata/`). Three properties make silent regression the default failure mode
 rather than an unusual one:
 
@@ -60,8 +60,8 @@ than no pin at all. So `--repin` refuses unless the new baseline is genuinely pr
 
 That last check is the load-bearing one, and it is why `--repin` does not simply reuse the
 normal anchor classification. Classification short-circuits on the sentinel: on a tree
-`install.sh` has already patched, all 110 records report `ALREADY`, which proves the tree was
-patched and proves *nothing* about whether the anchors still locate. Twenty-nine `replace`
+`install.sh` has already patched, all 117 records report `ALREADY`, which proves the tree was
+patched and proves *nothing* about whether the anchors still locate. Thirty-five `replace`
 records are worse still — applying one destroys its own anchor, so it can never be re-found
 in a patched file at all. Reading the pristine upstream blob sidesteps both.
 

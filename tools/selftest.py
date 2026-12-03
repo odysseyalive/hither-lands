@@ -328,6 +328,34 @@ def check_makefile_data():
     return None
 
 
+# --------------------------------------------------------------------------
+# 8. Help files we override must carry upstream's edits (DEF-Q-008).
+#
+# install.sh copies our help over the upstream files of the same name, so an
+# upstream edit our copy lacks is reverted by every install -- the five
+# symbols.txt punctuation fixes pulled in at c4ee2ce24 were. The installers
+# only warn (an installing user cannot fix help-source/); this is the gate
+# where a developer can. Reads help-source/, not dist/, so it needs no build.
+# A skip is a FAIL here: comparing a tree with itself would always pass.
+# --------------------------------------------------------------------------
+@check("overridden help files carry upstream's edits since the pin")
+def check_help_drift(fa):
+    import install_guard
+    try:
+        base = install_guard.pinned_commit()
+        _, carried, reverts = install_guard.help_drift(fa, ROOT / "help-source", base)
+    except install_guard.Skip as e:
+        return f"could not check: {e}"
+    if carried:
+        NOTES.append(f"help changed upstream since {base[:9]}, already carried: "
+                     + ", ".join(carried))
+    if reverts:
+        return ("install would revert upstream edits to: "
+                + ", ".join(f"help-source/{n}" for n in reverts)
+                + f" -- fold in `git -C {fa} diff {base[:9]} HEAD -- lib/help/`")
+    return None
+
+
 def main():
     fa = fa_dir(sys.argv)
     if not fa:
@@ -348,6 +376,7 @@ def main():
     check_portability()
     check_lf_writers()
     check_makefile_data()
+    check_help_drift(fa)
 
     for note in NOTES:
         print(f"  note: {note}")

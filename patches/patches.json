@@ -3,11 +3,11 @@
   "note": "Anchor-based, idempotent C patches for FAangband, applied by apply_patches.py. Authored by /fa-codepatch. Anchors are literal substrings that must match exactly once.",
   "upstream": {
     "repo": "https://github.com/NickMcConnell/FAangband.git",
-    "commit": "4bfb96aabb62fd2bf708aa5739bb82c17ff5545b",
-    "describe": "2.0.1-1065-g0b5530a31-1-g4bfb96aab",
-    "subject": "On a shapechange, only learn shape's resistances that differ from baseline",
-    "date": "2026-07-18",
-    "verified": "2026-07-21",
+    "commit": "c4ee2ce243cf0c7f6ced9004860d4fd08458d1b3",
+    "describe": "2.0.1-1103-gc4ee2ce24",
+    "subject": "Collection of text corrections and adjustments from neostryder",
+    "date": "2026-10-14",
+    "verified": "2026-12-02",
     "note": "NEVER-REGRESS BASELINE. Every anchor below was proven to locate uniquely against THIS upstream commit. apply_patches.py compares the target tree's HEAD against it on every run and, on drift, reports which anchored files upstream touched -- so an at-risk patch group is announced BEFORE anchors are attempted. Advance this pin ONLY via `apply_patches.py <FA_DIR> --repin`, which refuses unless every patch classifies READY/ALREADY against the new HEAD. Each advance appends to `history`, so the baseline can always be walked backwards.",
     "history": [
       {
@@ -16,6 +16,13 @@
         "verified": "2026-07-21",
         "patches": 83,
         "note": "Initial pin. Established retroactively -- this is the tree the 83 anchors were authored against, all classifying READY/ALREADY at pin time."
+      },
+      {
+        "commit": "c4ee2ce243cf0c7f6ced9004860d4fd08458d1b3",
+        "date": "2026-10-14",
+        "verified": "2026-12-02",
+        "patches": 117,
+        "note": "Re-pinned after all 117 anchors were re-proven against this commit's own blobs."
       }
     ]
   },
