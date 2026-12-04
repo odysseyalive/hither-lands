@@ -22,7 +22,6 @@ absent, so a Pillow-only environment still builds the atlas.
 import io
 import os
 import re
-import subprocess
 import sys
 import pathlib
 
@@ -30,6 +29,14 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import build as B  # noqa: E402  reuse marker parsing, keyset load, atlas contract
 
 PDF_OUT = B.ROOT / "docs" / "hither-lands-help.pdf"
+
+# The PDF's fixed /CreationDate and /ModDate when SOURCE_DATE_EPOCH is unset:
+# 2026-07-27 22:58:55 UTC, the commit that first made this file reproducible
+# (61a2a77).  A constant, because a date read from the build's surroundings
+# moves: the old fallback (the help's last commit) changed with every help
+# commit, so the PDF built for that commit was stale the moment it landed.
+# Changing this value changes the committed PDF's bytes.
+PDF_EPOCH = "1785193135"
 
 # Topics that are the roguelike-keyset twins of a standard topic; the standard
 # PDF omits them (their content is the same, only the keyset labels differ).
@@ -82,29 +89,6 @@ def _resolve_line(line, cells, cmds, slot):
     text = B.KEY_MARKER.sub(
         lambda k: (cmds.get(k.group(1), ("?", "?"))[slot] or "?"), text)
     return text, plates
-
-
-def _help_commit_epoch():
-    """When the help this PDF renders last changed, as a unix timestamp.
-
-    Guarded because build.py calls build_pdf() inside a catch-all that turns any
-    exception into "pdf: skipped": unguarded, a machine without git would lose
-    the whole PDF rather than lose a date.  OSError is the only path that can
-    raise here (git absent) -- no check=True, so a nonzero exit comes back as a
-    returncode and is handled below.  Returning None is harmless either way:
-    reportlab's own invariant sentinel takes over.
-
-    Reads the last COMMIT date, so an uncommitted help edit still stamps the
-    previous one; that is cosmetic, and it settles as soon as the edit lands.
-    """
-    try:
-        r = subprocess.run(["git", "-C", str(B.ROOT), "log", "-1", "--format=%ct",
-                            "--", "help-source", "tools/build_pdf.py"],
-                           capture_output=True, text=True)
-    except OSError:
-        return None
-    out = r.stdout.strip()
-    return out if r.returncode == 0 and out.isdigit() else None
 
 
 def build_pdf(m, keyset="standard"):
@@ -160,21 +144,17 @@ def build_pdf(m, keyset="standard"):
     # /CreationDate and seeds the document /ID from that same timestamp, so an
     # unchanged help corpus produced a DIFFERENT file on every build -- this
     # artifact is committed, so every build dirtied the tree and a modified
-    # PDF told the reader nothing.  invariant=1 makes the ID a pure digest of
-    # the content (reportlab/pdfbase/pdfdoc.py) and hands the date over to
-    # SOURCE_DATE_EPOCH, so the file now changes only when the help does.
+    # PDF told the reader nothing.  invariant=1 drops the live clock; the /ID
+    # is then seeded from the fixed timestamp alone (reportlab/pdfbase/
+    # pdfdoc.py), and the date comes from SOURCE_DATE_EPOCH.  The file now
+    # changes only when its inputs do: help-source/, the FA keysets, the atlas.
     #
     # An externally-set SOURCE_DATE_EPOCH wins (the reproducible-builds
-    # convention); otherwise the date is the help's own last commit, which is
-    # stable across clones and means something to a reader opening the
-    # document properties -- unlike reportlab's year-2000 sentinel, which is
-    # what a bare invariant=1 would leave there.  Restored afterwards: this is
+    # convention); otherwise PDF_EPOCH.  Restored afterwards: this is
     # process-global and the atlas build continues in the same process.
     _prev_epoch = os.environ.get("SOURCE_DATE_EPOCH")
     if not (_prev_epoch or "").strip():
-        _epoch = _help_commit_epoch()
-        if _epoch:
-            os.environ["SOURCE_DATE_EPOCH"] = _epoch
+        os.environ["SOURCE_DATE_EPOCH"] = PDF_EPOCH
     try:
         c = canvas.Canvas(str(PDF_OUT), pagesize=letter, invariant=1)
     finally:

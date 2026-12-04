@@ -303,6 +303,12 @@ tiles are drawn large (big font, hi-DPI) and otherwise just costs ~4× the memor
 - `tools/selftest.py` — the pre-landing checks: help validators against both an
   unpatched and a patched tree, anchor status, installer-twin drift, shell
   portability, LF-safe writers. Seconds; renders nothing.
+- `tools/upstream_sync.py` — keeps the FAangband clone on the latest upstream
+  without anyone running it: proves `origin/main` in a throwaway clone, then
+  promotes, re-patches, reinstalls and selftests the live clone, rolling back
+  byte for byte on any failure. Never commits or pushes. A daily systemd
+  `--user` timer runs it (`install-timer`); `tools/upstream-nudge.sh` prints
+  one line at session start when a run needs attention.
 - `install.sh` — builds the tileset, copies it into an FAangband source tree,
   registers it in `list.txt` and `Makefile`, applies the C source patches, then
   compiles the game with the command that tree's configuration calls for.
@@ -310,12 +316,20 @@ tiles are drawn large (big font, hi-DPI) and otherwise just costs ~4× the memor
   same order, same guarantees. Keep the two in step when either changes.
 - `patches/` — anchor-based, idempotent C source patches delivered via
   `install.sh`, grouped by id prefix: `shape-*` (shapechange sprites),
-  `tile-anim-*` (animation), `prace-*` (per-race monster sprites), `pgender-*`
-  (birth-time sprite gender), `help-*`/`display-*` (help-browser tiles and
-  display defaults), `ally-*`/`recruit-*` (ally system), `eco-*` (faction
-  ecosystem). `patches.json` also pins the upstream FAangband commit every
+  `tile-*` (animation and tile-scale defaults), `prace-*` (per-race monster
+  sprites), `pgender-*` (birth-time sprite gender), `help-*`/`display-*`
+  (help-browser tiles and display defaults), `ally-*`/`recruit-*` (ally system),
+  `eco-*` (faction ecosystem), `song-*` (song-of-power spell language),
+  `ench-*` (weapon enchantment grade), `town-*` (town-building roofs),
+  `fix-*` (upstream bugs we carry our own fix for; retired once upstream fixes them).
+  `patches.json` also pins the upstream FAangband commit every
   anchor was proven against; every run reports drift against it before touching
   anchors.
+
+  **The group list is derived, not hand-maintained.** Regenerate it with
+  `python3 -c "import json;print(sorted({r['id'].split('-')[0] for r in json.load(open('patches/patches.json'))['patches']}))"` —
+  adding a group otherwise falsifies this paragraph silently
+  (`PAT-2026-07-21-readme-patch-group-drift`).
 - `docs/never-regress.md` — **the prime directive**: what every change owes the
   next one, and how the baseline pin enforces it. Read before changing patches,
   the manifest, or the build pipeline.
@@ -332,6 +346,9 @@ python3 tools/selftest.py <fa-tree>                     # fast pre-landing check
 python3 patches/apply_patches.py <fa-tree> --baseline   # upstream drift report
 python3 patches/apply_patches.py <fa-tree> --status     # + anchor states, no writes
 python3 patches/apply_patches.py <fa-tree> --repin      # advance the pin after a re-author
+python3 tools/upstream_sync.py check                    # has upstream moved? (read-only)
+python3 tools/upstream_sync.py run                      # sync, re-patch, reinstall, roll back on failure
+python3 tools/upstream_sync.py status                   # where the last unattended run got to
 ```
 
 `selftest.py` is the closest thing this repo has to a test suite. It renders nothing and

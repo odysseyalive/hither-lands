@@ -16,7 +16,7 @@ So, above convenience and above speed:
 
 ## Why this project needs it stated
 
-Hither Lands is not an application. It is ~1,400 tiles plus 117 anchor-based patches spliced
+Hither Lands is not an application. It is ~1,400 tiles plus 120 anchor-based patches spliced
 into 29 files of somebody else's actively-developed roguelike (all C source but two, which
 patch `lib/gamedata/`). Three properties make silent regression the default failure mode
 rather than an unusual one:
@@ -60,7 +60,7 @@ than no pin at all. So `--repin` refuses unless the new baseline is genuinely pr
 
 That last check is the load-bearing one, and it is why `--repin` does not simply reuse the
 normal anchor classification. Classification short-circuits on the sentinel: on a tree
-`install.sh` has already patched, all 117 records report `ALREADY`, which proves the tree was
+`install.sh` has already patched, all 120 records report `ALREADY`, which proves the tree was
 patched and proves *nothing* about whether the anchors still locate. Thirty-five `replace`
 records are worse still — applying one destroys its own anchor, so it can never be re-found
 in a patched file at all. Reading the pristine upstream blob sidesteps both.
@@ -168,6 +168,48 @@ into `docs/shape-tile-map.md`. Moving an existing tile's coordinates regresses e
 at once, and nothing errors. Removing or retargeting a `maps` line drops that entity to ASCII,
 and nothing errors. Add at unused cells; verify entity names against the target tree's
 `lib/gamedata/*.txt` before landing.
+
+### Keeping up with upstream
+
+We carry our own fixes in our patches and do not file anything upstream, so the FAangband
+clone has to follow upstream on its own. `tools/upstream_sync.py` does that, and it
+encodes the reset-and-reinstall of 2026-12-02 so nobody repeats it from memory:
+
+```sh
+python3 tools/upstream_sync.py check     # fetch + the upstream watch; read-only
+python3 tools/upstream_sync.py prove     # prove origin/main in a throwaway clone
+python3 tools/upstream_sync.py run       # the whole process; ~20 min when upstream moved
+python3 tools/upstream_sync.py status    # where the current or last run got to
+python3 tools/upstream_sync.py install-timer   # daily systemd --user timer (not enabled)
+```
+
+`run` is safe to leave unattended, because the new upstream is **proven before the live
+tree is touched**. A throwaway clone of the target commit gets the drift report, `--status`
+on pristine blobs (the only place it measures anchors rather than sentinels), the patches,
+`tools/selftest.py` and a full compile. Only a full pass is promoted, and only the exact
+commit that was proven. The live tree is then snapshotted (HEAD, `git diff --binary HEAD`,
+untracked files), reset, cleaned (scoped to `lib/help` and the tileset directory, never a
+bare `clean -fdx`) and fast-forwarded. `install.sh`, selftest and an atlas-currency check
+follow. If any of those fails, the tree goes back to the snapshot byte for byte and is
+rebuilt, so the game is never left broken. Each phase is checkpointed, so an interrupted
+run resumes. A run with nothing to do (live HEAD equals upstream and every record shows
+`ALREADY`) exits in seconds.
+
+It stops short of three things:
+
+- **It never commits or pushes.** A `--repin` it writes is left for a person to commit.
+- **It advances the pin only when upstream touched no anchored file.** Otherwise it installs
+  and leaves the pin behind with an `OK-REVIEW` result. Reviewing at-risk groups is a
+  judgement call (see *A still-matching anchor is not proof of correctness*).
+- **It cannot repair an anchor.** When a record goes `MISSING` or `AMBIGUOUS`, the run fails
+  before the live tree is touched. Its `REPORT.md` carries the drift report, the anchor
+  table and one verdict per record, for whoever repairs the anchors. For records in the
+  `fix-*` group, which carry upstream bug fixes, it separates **"upstream may have fixed it:
+  retire the record"** from **"code moved: repair the anchor"**.
+
+The session-start nudge (`tools/upstream-nudge.sh`) prints one line when a run failed, when
+a pin awaits commit, or when upstream is ahead, and nothing otherwise. Run state lives
+outside the repo, under `~/.local/state/hither-lands/upstream-sync/`.
 
 ### The reasoning goes in the ledger
 
